@@ -7,12 +7,12 @@
   let activeUser = storedSession ? JSON.parse(storedSession) : null;
   let KEY = "lentilles-tracker-v1:" + (activeUser?.username || "locked");
   const defaults = { entries: {}, theme: "ocean", mode: "dark", hours: 12, lensCycle: { number: 1, startDate: "" }, lensHistory: [] };
-  let state = loadState();
   let shownDate = new Date();
   const $ = (id) => document.getElementById(id);
   const pad = (n) => String(n).padStart(2, "0");
   const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
   const parseKey = (key) => { const [y,m,d] = key.split("-").map(Number); return new Date(y,m-1,d); };
+  let state = loadState();
   const sortedKeys = () => Object.keys(state.entries).filter(k => state.entries[k]).sort();
   const entryDetails = entry => entry && typeof entry === "object" ? entry : { occasion: "Non précisé", hours: Number(state.hours)||12, minutes: 0 };
   let pendingDateKey = null;
