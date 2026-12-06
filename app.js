@@ -6,7 +6,7 @@
   const storedSession = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
   let activeUser = storedSession ? JSON.parse(storedSession) : null;
   let KEY = "lentilles-tracker-v1:" + (activeUser?.username || "locked");
-  const defaults = { entries: {}, theme: "ocean", mode: "dark", hours: 12 };
+  const defaults = { entries: {}, theme: "ocean", mode: "dark", hours: 12, lensCycle: { number: 1, startDate: "" }, lensHistory: [] };
   let state = loadState();
   let shownDate = new Date();
   const $ = (id) => document.getElementById(id);
@@ -18,10 +18,51 @@
   let pendingDateKey = null;
   let pendingDeleteKey = null;
   function loadState() {
-    try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; }
-    catch { return { ...defaults }; }
+    try {
+      const raw = JSON.parse(localStorage.getItem(KEY) || "{}");
+      const loaded = { ...defaults, ...raw, entries: { ...(raw.entries || {}) }, lensHistory: Array.isArray(raw.lensHistory) ? raw.lensHistory : [] };
+      if (!raw.lensCycle) {
+        const dates = Object.keys(loaded.entries).sort();
+        loaded.lensCycle = { number: 1, startDate: dates[0] || dateKey(new Date()) };
+      } else {
+        loaded.lensCycle = { number: Math.max(1, Number(raw.lensCycle.number) || 1), startDate: raw.lensCycle.startDate || dateKey(new Date()) };
+      }
+      for (const [key, value] of Object.entries(loaded.entries)) {
+        const detail = value && typeof value === "object" ? value : { occasion: "Non précisé", hours: Number(loaded.hours)||12, minutes: 0 };
+        if (!detail.lensCycle) loaded.entries[key] = { ...detail, lensCycle: loaded.lensCycle.number };
+      }
+      return loaded;
+    } catch { return { ...defaults, lensCycle: { number: 1, startDate: dateKey(new Date()) } }; }
   }
   function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+  function currentLensUses() {
+    return Object.values(state.entries).filter(value => entryDetails(value).lensCycle === state.lensCycle.number).length;
+  }
+  function renderLensStatus() {
+    const uses = currentLensUses();
+    $("lensName").textContent = "Lentilles " + state.lensCycle.number;
+    $("lensStartDate").textContent = state.lensCycle.startDate ? new Intl.DateTimeFormat("fr-BE",{day:"numeric",month:"long",year:"numeric"}).format(parseKey(state.lensCycle.startDate)) : "Non définie";
+    $("lensUseCount").textContent = uses + " / 30";
+    $("lensAlert").hidden = uses < 30;
+    $("discardLensBtn").textContent = "Jeter ces lentilles et commencer la paire suivante";
+  }
+  function discardCurrentLenses() {
+    const uses = currentLensUses();
+    if (!confirm("Confirmer que tu jettes les Lentilles " + state.lensCycle.number + " après " + uses + " utilisation(s) ? Une nouvelle paire sera créée.")) return;
+    state.lensHistory.push({ number: state.lensCycle.number, startDate: state.lensCycle.startDate, discardedDate: dateKey(new Date()), uses });
+    state.lensCycle = { number: state.lensCycle.number + 1, startDate: dateKey(new Date()) };
+    save(); render(); toast("Nouvelle paire : Lentilles " + state.lensCycle.number + ".");
+  }
+  function importBackupText(rawText) {
+    const parsed = JSON.parse(rawText.trim()), incoming = parsed.data || parsed;
+    if (!incoming || typeof incoming.entries !== "object" || Array.isArray(incoming.entries)) throw new Error("format");
+    state = { ...defaults, ...incoming, entries: incoming.entries, lensHistory: Array.isArray(incoming.lensHistory) ? incoming.lensHistory : [], lensCycle: incoming.lensCycle || { number: 1, startDate: dateKey(new Date()) } };
+    for (const [key, value] of Object.entries(state.entries)) {
+      const detail = value && typeof value === "object" ? value : { occasion: "Non précisé", hours: Number(state.hours)||12, minutes: 0 };
+      if (!detail.lensCycle) state.entries[key] = { ...detail, lensCycle: state.lensCycle.number };
+    }
+    save(); render(); $("settingsMessage").textContent = "Sauvegarde importée avec succès."; toast("Sauvegarde importée.");
+  }
   async function hashPassword(value) {
     const bytes = new TextEncoder().encode(value);
     const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -148,8 +189,10 @@
     if (!Number.isInteger(hours) || hours < 0 || hours > 24 || !Number.isInteger(minutes) || minutes < 0 || minutes > 59 || (hours === 0 && minutes === 0)) {
       $("entryMessage").textContent = "Indique une durée valide supérieure à zéro."; return;
     }
-    state.entries[pendingDateKey] = { occasion: $("occasionSelect").value, hours, minutes };
-    save(); $("entryDialog").close(); pendingDateKey = null; render(); toast("Journée enregistrée.");
+    const previousUses = currentLensUses();
+    state.entries[pendingDateKey] = { occasion: $("occasionSelect").value, hours, minutes, lensCycle: state.lensCycle.number };
+    save(); $("entryDialog").close(); pendingDateKey = null; render();
+    if (previousUses < 30 && currentLensUses() >= 30) toast("Changement de lentilles !"); else toast("Journée enregistrée.");
   });
   $("cancelEntryBtn").addEventListener("click", () => { $("entryDialog").close(); pendingDateKey = null; });
   function renderStats() {
@@ -162,7 +205,7 @@
     $("badges").innerHTML=levels.map((n,i)=>`<div class="badge-item ${keys.length<n?"locked":""}"><span class="badge-icon">${["🌱","✨","🌿","⭐","🏅","💎","🏆"][i]}</span><div><strong>${n} jour${n>1?"s":""}</strong><span>${keys.length>=n?"Obtenu":"Encore "+(n-keys.length)}</span></div></div>`).join("");
   }
   function render() {
-    renderCalendar(); renderStats(); applyAppearance();
+    renderCalendar(); renderStats(); renderLensStatus(); applyAppearance();
     $("todayLabel").textContent=new Intl.DateTimeFormat("fr-BE",{weekday:"long",day:"numeric",month:"long"}).format(new Date());
   }
   document.querySelectorAll(".nav-button").forEach(btn=>btn.addEventListener("click",()=>{
@@ -175,48 +218,32 @@
   $("modeSelect").addEventListener("change",e=>{state.mode=e.target.value;save();applyAppearance();});
   $("hoursSelect").addEventListener("change",e=>{state.hours=Number(e.target.value);save();renderStats();});
   $("exportBtn").addEventListener("click",async()=>{
-    const lines = [
-      "╔══════════════════════════════════════════════╗",
-      "          SAUVEGARDE - SUIVI DES LENTILLES",
-      "╚══════════════════════════════════════════════╝",
-      "",
-      "Compte : " + (activeUser?.username || "inconnu"),
-      "Date d'export : " + new Date().toLocaleString("fr-BE"),
-      "",
-      "┌─ JOURNÉES ENREGISTRÉES ──────────────────────"
-    ];
-    const keys = sortedKeys();
-    if (!keys.length) lines.push("Aucune journée enregistrée.");
-    for (const key of keys) {
-      const entry = entryDetails(state.entries[key]);
-      const date = new Intl.DateTimeFormat("fr-BE",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(parseKey(key));
-      lines.push("", "📅 " + date, "   Motif  : " + (entry.occasion || "Non précisé"), "   Durée  : " + (Number(entry.hours)||0) + " h " + (Number(entry.minutes)||0) + " min");
-    }
-    lines.push("", "└──────────────────────────────────────────────", "", "PARAMÈTRES", "──────────", "Thème : " + state.theme, "Affichage : " + state.mode, "Durée quotidienne de référence : " + state.hours + " h", "", "Fin de la sauvegarde.");
-    const content = "\uFEFF" + lines.join("\r\n");
+    const backup = { format: "lentilles-backup-v2", exportedAt: new Date().toISOString(), username: activeUser?.username || "inconnu", data: state };
+    const content = JSON.stringify(backup, null, 2);
     const blob = new Blob([content], {type:"text/plain;charset=utf-8"});
     const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="sauvegarde-lentilles.txt";link.click();URL.revokeObjectURL(url);
     try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(lines.join("\r\n"));
-        toast("Fichier TXT téléchargé et texte copié dans le presse-papiers.");
-      } else {
-        const area=document.createElement("textarea");area.value=lines.join("\r\n");area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();
-        const copied=document.execCommand("copy");area.remove();
-        toast(copied ? "Fichier TXT téléchargé et texte copié." : "Fichier TXT téléchargé. Copie automatique indisponible.");
-      }
-    } catch {
-      toast("Fichier TXT téléchargé. Autorise l'accès au presse-papiers pour copier le texte.");
-    }
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(content); toast("Sauvegarde TXT téléchargée et texte copié."); }
+      else toast("Sauvegarde TXT téléchargée.");
+    } catch { toast("Sauvegarde TXT téléchargée."); }
   });
   $("importFile").addEventListener("change",async e=>{
     const file=e.target.files[0];if(!file)return;
-    try{const parsed=JSON.parse(await file.text()),incoming=parsed.data||parsed;
-      if(!incoming||typeof incoming.entries!=="object"||Array.isArray(incoming.entries))throw new Error("format");
-      state={...defaults,...incoming,entries:incoming.entries};save();render();$("settingsMessage").textContent="Sauvegarde importée avec succès.";toast("Sauvegarde importée.");
-    }catch{$("settingsMessage").textContent="Fichier invalide. Choisis une sauvegarde JSON de l'application.";toast("Import impossible.");}
+    try { importBackupText(await file.text()); }
+    catch { $("settingsMessage").textContent="Texte invalide. Colle ou sélectionne une sauvegarde TXT/JSON de l'application."; toast("Import impossible."); }
     e.target.value="";
   });
+  $("pasteImportBtn").addEventListener("click",()=>{
+    try {
+      if (!$("backupText").value.trim()) throw new Error("empty");
+      importBackupText($("backupText").value);
+      $("backupText").value="";
+    } catch {
+      $("settingsMessage").textContent="Texte invalide ou vide. Colle une sauvegarde TXT/JSON exportée depuis l'application.";
+      toast("Import impossible.");
+    }
+  });
+  $("discardLensBtn").addEventListener("click", discardCurrentLenses);
   $("clearBtn").addEventListener("click",()=>{
     if(!confirm("Effacer toutes les journées et les préférences enregistrées sur cet appareil pour ce compte ? Cette action est irréversible."))return;
     state={...defaults};save();render();$("settingsMessage").textContent="Les données locales ont été effacées.";toast("Données effacées.");
