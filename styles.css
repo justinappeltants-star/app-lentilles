@@ -37,3 +37,12 @@
 .delete-details span{color:var(--muted)}
 .delete-details strong{text-align:right}
 .dialog-actions .danger-button{padding:11px 14px;background:color-mix(in srgb,var(--danger) 10%,var(--surface2));font:inherit;font-size:12px;font-weight:800}
+
+/* Suivi des cycles de lentilles et import par collage */
+.lens-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:6px 0 18px}
+.lens-summary>div{display:flex;flex-direction:column;gap:6px;padding:13px;background:var(--surface2);border-radius:12px;min-width:0}
+.lens-summary span{font-size:11px}.lens-summary strong{font-size:14px;overflow-wrap:anywhere}
+.lens-alert{margin:0 0 15px;padding:13px 15px;border:1px solid #e04444;border-radius:11px;background:#b423231c;color:#ff5555;font-size:13px;font-weight:900;letter-spacing:.3px}
+.paste-label{display:block;margin:18px 0 8px;color:var(--muted);font-size:12px;font-weight:700}
+.backup-text{display:block;width:100%;resize:vertical;min-height:120px;padding:12px;border:1px solid var(--border);border-radius:11px;background:var(--surface2);color:var(--text);font:12px/1.5 ui-monospace,monospace;margin-bottom:10px}
+@media(max-width:650px){.lens-summary{grid-template-columns:1fr}.lens-summary>div{padding:10px}}
