@@ -54,7 +54,31 @@
     save(); render(); toast("Nouvelle paire : Lentilles " + state.lensCycle.number + ".");
   }
   function importBackupText(rawText) {
-    const parsed = JSON.parse(rawText.trim()), incoming = parsed.data || parsed;
+    let incoming;
+    try {
+      const parsed = JSON.parse(rawText.trim());
+      incoming = parsed.data || parsed;
+    } catch {
+      const lines = rawText.split(/\r?\n/), entries = {}, months = {janvier:1,"février":2,mars:3,avril:4,mai:5,juin:6,juillet:7,août:8,septembre:9,octobre:10,novembre:11,décembre:12};
+      let currentKey = null, theme = defaults.theme, mode = defaults.mode, hours = defaults.hours;
+      for (const line of lines) {
+        const dateMatch = line.match(/📅\s+.*?\b(\d{1,2})\s+(janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)\s+(\d{4})/i);
+        if (dateMatch) {
+          currentKey = dateMatch[3] + "-" + pad(months[dateMatch[2].toLowerCase()]) + "-" + pad(Number(dateMatch[1]));
+          entries[currentKey] = { occasion: "Non précisé", hours: Number(hours)||12, minutes: 0, lensCycle: 1 };
+          continue;
+        }
+        if (currentKey && line.includes("Motif")) entries[currentKey].occasion = line.split(":").slice(1).join(":").trim() || "Non précisé";
+        const duration = currentKey && line.match(/Durée\s*:\s*(\d+)\s*h\s*(\d+)\s*min/i);
+        if (duration) { entries[currentKey].hours = Number(duration[1]); entries[currentKey].minutes = Number(duration[2]); }
+        if (line.startsWith("Thème :")) theme = line.split(":").slice(1).join(":").trim() || theme;
+        if (line.startsWith("Affichage :")) mode = line.split(":").slice(1).join(":").trim() || mode;
+        const dailyHours = line.match(/Durée quotidienne de référence\s*:\s*(\d+)/i);
+        if (dailyHours) hours = Number(dailyHours[1]);
+      }
+      if (!rawText.includes("SAUVEGARDE - SUIVI DES LENTILLES")) throw new Error("format");
+      incoming = { entries, theme, mode, hours, lensCycle: { number: 1, startDate: Object.keys(entries).sort()[0] || dateKey(new Date()) }, lensHistory: [] };
+    }
     if (!incoming || typeof incoming.entries !== "object" || Array.isArray(incoming.entries)) throw new Error("format");
     state = { ...defaults, ...incoming, entries: incoming.entries, lensHistory: Array.isArray(incoming.lensHistory) ? incoming.lensHistory : [], lensCycle: incoming.lensCycle || { number: 1, startDate: dateKey(new Date()) } };
     for (const [key, value] of Object.entries(state.entries)) {
