@@ -79,6 +79,12 @@
           <div class="setting-row"><div><h2>Mode d'affichage</h2><p class="muted">Clair, sombre ou selon ton appareil.</p></div><select id="modeSelect" aria-label="Mode d'affichage"><option value="dark">Sombre</option><option value="light">Clair</option><option value="auto">Automatique</option></select></div>
           <div class="setting-row"><div><h2>Durée moyenne</h2><p class="muted">Utilisée pour estimer les heures.</p></div><select id="hoursSelect" aria-label="Durée quotidienne"><option value="8">8 heures</option><option value="10">10 heures</option><option value="12">12 heures</option><option value="14">14 heures</option></select></div>
         </article>
+        <article class="panel lens-panel">
+          <div class="panel-heading"><div><h2>Suivi de mes lentilles</h2><p class="muted">Une utilisation est comptée chaque fois qu'une journée est enregistrée.</p></div></div>
+          <div class="lens-summary"><div><span class="muted">Paire actuelle</span><strong id="lensName">Lentilles 1</strong></div><div><span class="muted">Début de cette paire</span><strong id="lensStartDate">—</strong></div><div><span class="muted">Utilisations</span><strong id="lensUseCount">0 / 30</strong></div></div>
+          <p class="lens-alert" id="lensAlert" role="alert" hidden>CHANGEMENT DE LENTILLES — 30 utilisations atteintes. Pense à remplacer cette paire selon les consignes de ton professionnel de la vue.</p>
+          <button class="danger-button" id="discardLensBtn" type="button">Jeter ces lentilles et commencer la paire suivante</button>
+        </article>
         <article class="panel">
           <div class="panel-heading"><div><h2>Sauvegarde des données</h2><p class="muted">Tes données sont stockées dans ce navigateur et ce compte.</p></div></div>
           <div class="action-list"><button class="secondary-button" id="exportBtn">Exporter mes données (.txt)</button><label class="secondary-button file-button">Importer depuis un fichier<input type="file" id="importFile" accept="application/json,.json,text/plain,.txt"></label><button class="danger-button" id="clearBtn">Effacer toutes mes données</button></div><label class="paste-label" for="backupText">Ou colle directement le texte de ta sauvegarde</label><textarea id="backupText" class="backup-text" rows="6" placeholder="Colle ici le contenu de ta sauvegarde TXT ou JSON…"></textarea><button class="secondary-button" id="pasteImportBtn" type="button">Importer le texte collé</button>
